@@ -24,4 +24,13 @@ CREATE TABLE IF NOT EXISTS shipfast.shipments (
 
 def load_shipments(clean, dsn: str) -> None:
     """T9. Create the table if needed and upsert `clean` (re-running must not duplicate; older data never wins)."""
-    raise NotImplementedError
+    cols = ["shipment_id", "customer_phone", "carrier_code", "origin_city", "dest_city", "created_at",
+            "promised_date", "weight_kg", "cost", "currency", "status", "updated_at"]
+    rows = clean[cols].astype(object).where(clean[cols].notna(), None).values.tolist()
+    sets = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
+    sql = (f"INSERT INTO shipfast.shipments ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+           f"ON CONFLICT (shipment_id) DO UPDATE SET {sets} "
+           f"WHERE EXCLUDED.updated_at > shipfast.shipments.updated_at")
+    with psycopg.connect(dsn) as conn:
+        conn.execute(DDL)
+        conn.cursor().executemany(sql, rows)
